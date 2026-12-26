@@ -1,11 +1,23 @@
 import { Router, type Request, type Response } from "express";
+import type { Document } from "mongodb";
 import { mongoDb } from "../../config/database.js";
 import { verifyToken } from "../../middlewares/auth.js";
 import { asyncHandler } from "../../utils/async-handler.js";
 import { HttpError } from "../../utils/http-error.js";
 
 export const profileRouter = Router();
-const users = mongoDb.collection("users");
+interface UserDocument extends Document {
+  _id: string;
+  name: string;
+  email: string;
+  image?: string | null;
+  phone?: string | null;
+  bio?: string | null;
+  role?: string;
+  status?: string;
+}
+
+const users = mongoDb.collection<UserDocument>("users");
 
 function getCurrentUser(req: Request) {
   if (!req.authUser) {
@@ -15,7 +27,7 @@ function getCurrentUser(req: Request) {
   return req.authUser;
 }
 
-function serializeProfile(user: Record<string, unknown>) {
+function serializeProfile(user: UserDocument) {
   return {
     id: String(user._id),
     name: user.name,
@@ -28,7 +40,7 @@ function serializeProfile(user: Record<string, unknown>) {
   };
 }
 
-function sendProfile(user: Record<string, unknown>, res: Response) {
+function sendProfile(user: UserDocument, res: Response) {
   res.status(200).json({ user: serializeProfile(user) });
 }
 
