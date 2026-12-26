@@ -1,0 +1,33 @@
+import cors from "cors";
+import express from "express";
+import { toNodeHandler } from "better-auth/node";
+import { auth } from "./config/auth.js";
+import { errorHandler } from "./middlewares/error-handler.js";
+import { healthRouter } from "./modules/health/health.routes.js";
+import { profileRouter } from "./modules/profile/profile.routes.js";
+import { HttpError } from "./utils/http-error.js";
+
+const app = express();
+const authHandler = toNodeHandler(auth);
+
+app.disable("x-powered-by");
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL ?? "http://localhost:3000",
+    credentials: true,
+  }),
+);
+
+app.all("/api/auth", authHandler);
+app.all("/api/auth/*", authHandler);
+
+app.use(express.json({ limit: "1mb" }));
+app.use("/api/health", healthRouter);
+app.use("/api/profile", profileRouter);
+
+app.use((_req, _res, next) => {
+  next(new HttpError(404, "Route not found"));
+});
+app.use(errorHandler);
+
+export default app;
