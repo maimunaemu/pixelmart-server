@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import type { Document } from "mongodb";
+import { ObjectId, type Document } from "mongodb";
 import { mongoDb } from "../../config/database.js";
 import { verifyToken } from "../../middlewares/auth.js";
 import { asyncHandler } from "../../utils/async-handler.js";
@@ -7,7 +7,7 @@ import { HttpError } from "../../utils/http-error.js";
 
 export const profileRouter = Router();
 interface UserDocument extends Document {
-  _id: string;
+  _id: ObjectId;
   name: string;
   email: string;
   image?: string | null;
@@ -54,7 +54,7 @@ profileRouter.get(
   "/",
   asyncHandler(async (req, res) => {
     const currentUser = getCurrentUser(req);
-    const user = await users.findOne({ _id: currentUser.id });
+    const user = await users.findOne({ _id: new ObjectId(currentUser.id) });
 
     if (!user) {
       throw new HttpError(404, "User profile not found");
@@ -68,6 +68,7 @@ profileRouter.patch(
   "/",
   asyncHandler(async (req, res) => {
     const currentUser = getCurrentUser(req);
+    const userId = new ObjectId(currentUser.id);
     const body: unknown = req.body;
 
     if (!isRecord(body)) {
@@ -120,7 +121,7 @@ profileRouter.patch(
     }
 
     const result = await users.updateOne(
-      { _id: currentUser.id },
+      { _id: userId },
       { $set: updates },
     );
 
@@ -128,7 +129,7 @@ profileRouter.patch(
       throw new HttpError(404, "User profile not found");
     }
 
-    const user = await users.findOne({ _id: currentUser.id });
+    const user = await users.findOne({ _id: userId });
 
     if (!user) {
       throw new HttpError(404, "User profile not found");
