@@ -45,11 +45,12 @@ async function seed() {
 
   if (
     adminPassword.length < 6 ||
+    adminPassword.length > 128 ||
     !/[A-Z]/.test(adminPassword) ||
     !/[a-z]/.test(adminPassword)
   ) {
     throw new Error(
-      "ADMIN_PASSWORD must be at least 6 characters and contain uppercase and lowercase letters",
+      "ADMIN_PASSWORD must be 6-128 characters and contain uppercase and lowercase letters",
     );
   }
 
@@ -64,7 +65,29 @@ async function seed() {
         password: adminPassword,
         name: "PixelMart Admin",
       },
+      headers: new Headers({
+        origin: process.env.CLIENT_URL ?? "http://localhost:3000",
+      }),
     });
+  } else {
+    const userId = String(existingAdmin._id);
+    const authContext = await auth.$context;
+    const passwordHash = await authContext.password.hash(adminPassword);
+    const credentialAccount =
+      await authContext.internalAdapter.findCredentialAccount(userId);
+
+    await authContext.internalAdapter.deleteUserSessions(userId);
+
+    if (credentialAccount) {
+      await authContext.internalAdapter.updatePassword(userId, passwordHash);
+    } else {
+      await authContext.internalAdapter.createAccount({
+        userId,
+        providerId: "credential",
+        accountId: userId,
+        password: passwordHash,
+      });
+    }
   }
 
   const adminResult = await users.updateOne(
@@ -94,7 +117,7 @@ async function seed() {
     );
   }
 
-  console.log(`Seeded admin account ${adminEmail} and ${categories.length} categories`);
+  console.log(`Admin account and ${categories.length} categories are ready`);
 }
 
 try {
