@@ -15,19 +15,18 @@ declare global {
 const client = globalThis.pixelMartMongoClient ?? new MongoClient(mongoUri);
 globalThis.pixelMartMongoClient = client;
 
-const connection =
-  globalThis.pixelMartMongoConnection ??
-  client.connect().catch((error: unknown) => {
-    globalThis.pixelMartMongoConnection = undefined;
-    throw error;
-  });
-
-globalThis.pixelMartMongoConnection = connection;
-
 export const mongoClient = client;
 export const mongoDb = client.db();
 
 export async function connectToDatabase() {
+  const connection =
+    globalThis.pixelMartMongoConnection ??
+    client.connect().catch((error: unknown) => {
+      globalThis.pixelMartMongoConnection = undefined;
+      throw error;
+    });
+
+  globalThis.pixelMartMongoConnection = connection;
   await connection;
   return mongoDb;
 }

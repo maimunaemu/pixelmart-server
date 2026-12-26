@@ -10,13 +10,15 @@ if (!authSecret || authSecret.length < 32) {
 }
 
 const clientUrl = process.env.CLIENT_URL ?? "http://localhost:3000";
-const googleClientId = process.env.GOOGLE_CLIENT_ID;
-const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
-const googleConfigured =
-  Boolean(googleClientId?.trim()) &&
-  Boolean(googleClientSecret?.trim()) &&
-  !googleClientId?.startsWith("replace-") &&
-  !googleClientSecret?.startsWith("replace-");
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+const googleCredentials =
+  googleClientId &&
+  googleClientSecret &&
+  !googleClientId.startsWith("replace-") &&
+  !googleClientSecret.startsWith("replace-")
+    ? { clientId: googleClientId, clientSecret: googleClientSecret }
+    : undefined;
 
 export const auth = betterAuth({
   appName: "PixelMart",
@@ -31,13 +33,10 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 6,
   },
-  ...(googleConfigured
+  ...(googleCredentials
     ? {
         socialProviders: {
-          google: {
-            clientId: googleClientId!,
-            clientSecret: googleClientSecret!,
-          },
+          google: googleCredentials,
         },
       }
     : {}),
