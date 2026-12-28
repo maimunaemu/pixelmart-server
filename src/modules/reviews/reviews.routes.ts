@@ -7,6 +7,60 @@ import { currentUserId, ensureMarketplaceIndexes, orders, parseObjectId, positiv
 
 export const reviewsRouter = Router();
 
+reviewsRouter.get(
+  "/",
+  asyncHandler(async (req, res) => {
+    const page = positiveInteger(req.query.page, 1, 100000);
+    const limit = positiveInteger(req.query.limit, 10, 100);
+    const filter: Record<string, unknown> = { isRemoved: { $ne: true } };
+    if (req.query.rating !== undefined) {
+      const rating = Number(req.query.rating);
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        throw new HttpError(400, "Rating filter must be 1-5");
+      }
+      filter.rating = rating;
+    }
+    if (typeof req.query.productId === "string") {
+      filter.productId = String(parseObjectId(req.query.productId, "productId"));
+    }
+    const [result] = await reviews.aggregate([
+      { $match: filter },
+      { $addFields: {
+        reviewer: { $convert: { input: "$buyerId", to: "objectId", onError: null, onNull: null } },
+        product: { $convert: { input: "$productId", to: "objectId", onError: null, onNull: null } },
+      } },
+      { $lookup: { from: "users", localField: "reviewer", foreignField: "_id", as: "buyer" } },
+      { $lookup: { from: "products", localField: "product", foreignField: "_id", as: "productInfo" } },
+      { $unwind: "$buyer" },
+      { $unwind: "$productInfo" },
+      { $match: { "productInfo.status": "approved" } },
+      { $sort: { createdAt: -1 } },
+      { $facet: {
+        reviews: [
+          { $skip: (page - 1) * limit },
+          { $limit: limit },
+          { $project: {
+            rating: 1,
+            comment: 1,
+            createdAt: 1,
+            reviewerName: "$buyer.name",
+            reviewerImage: "$buyer.image",
+            productId: 1,
+            productName: "$productInfo.name",
+            productThumbnail: "$productInfo.thumbnail",
+          } },
+        ],
+        total: [{ $count: "count" }],
+      } },
+    ]).toArray();
+    const total = result?.total[0]?.count ?? 0;
+    res.json({
+      reviews: result?.reviews ?? [],
+      pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    });
+  }),
+);
+
 function reviewInput(body: unknown) {
   if (typeof body !== "object" || body === null || Array.isArray(body)) throw new HttpError(400, "A review is required");
   const input = body as Record<string, unknown>;
@@ -21,6 +75,9 @@ reviewsRouter.get(
   "/product/:productId",
   asyncHandler(async (req, res) => {
     const productId = String(parseObjectId(req.params.productId));
+    if (!await products.findOne({ _id: new ObjectId(productId), status: "approved" }, { projection: { _id: 1 } })) {
+      throw new HttpError(404, "Approved product not found");
+    }
     const page = positiveInteger(req.query.page, 1, 100000);
     const limit = positiveInteger(req.query.limit, 10, 100);
     const filter = { productId, isRemoved: { $ne: true } };

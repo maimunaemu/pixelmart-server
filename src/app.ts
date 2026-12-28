@@ -13,6 +13,7 @@ import { ordersRouter, paymentsRouter } from "./modules/orders/orders.routes.js"
 import { adminRouter } from "./modules/admin/admin.routes.js";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
 import { recommendationsRouter } from "./modules/recommendations/recommendations.routes.js";
+import { sellersRouter } from "./modules/sellers/sellers.routes.js";
 import { HttpError } from "./utils/http-error.js";
 
 const app = express();
@@ -36,6 +37,7 @@ app.use("/api/categories", categoriesRouter);
 app.use("/api/products", productsRouter);
 app.use("/api/seller-applications", sellerApplicationsRouter);
 app.use("/api/reviews", reviewsRouter);
+app.use("/api/sellers", sellersRouter);
 app.use("/api/orders", ordersRouter);
 app.use("/api/payments", paymentsRouter);
 app.use("/api/admin", adminRouter);
