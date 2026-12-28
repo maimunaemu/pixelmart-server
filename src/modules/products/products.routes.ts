@@ -387,6 +387,20 @@ productsRouter.get(
   }),
 );
 
+productsRouter.get(
+  "/seller/:id",
+  verifyToken,
+  verifySeller,
+  asyncHandler(async (req, res) => {
+    const product = await products.findOne({
+      _id: parseObjectId(req.params.id),
+      sellerId: currentUserId(req),
+    });
+    if (!product) throw new HttpError(404, "Product not found");
+    res.json({ product: publicProduct(product) });
+  }),
+);
+
 productsRouter.patch(
   "/:id",
   verifyToken,
