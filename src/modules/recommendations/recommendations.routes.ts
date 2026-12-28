@@ -12,6 +12,8 @@ recommendationsRouter.post(
     if (!query || query.length > 500) throw new HttpError(400, "Query must be 1-500 characters");
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey || apiKey.startsWith("replace-")) throw new HttpError(503, "AI recommendations are not configured");
+    const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+    if (!/^[a-zA-Z0-9._-]+$/.test(model)) throw new HttpError(503, "GEMINI_MODEL must be a model name");
     await ensureMarketplaceIndexes();
     const catalog = await products.find({ status: "approved" })
       .sort({ totalSales: -1, ratingAverage: -1, createdAt: -1 })
@@ -40,7 +42,7 @@ recommendationsRouter.post(
       `Candidate products: ${JSON.stringify(candidates)}`,
     ].join("\n");
     const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
@@ -51,7 +53,12 @@ recommendationsRouter.post(
         signal: AbortSignal.timeout(20000),
       },
     );
-    if (!response.ok) throw new HttpError(502, `Gemini recommendation request failed (${response.status})`);
+    if (!response.ok) {
+      const message = response.status === 404
+        ? `Gemini model "${model}" is unavailable; set GEMINI_MODEL to a model available to this API key`
+        : `Gemini recommendation request failed (${response.status})`;
+      throw new HttpError(502, message);
+    }
     const result: unknown = await response.json();
     if (typeof result !== "object" || result === null || !("candidates" in result)) {
       throw new HttpError(502, "Gemini returned an invalid recommendation response");
