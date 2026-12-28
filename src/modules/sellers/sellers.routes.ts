@@ -20,7 +20,7 @@ sellersRouter.get(
     const filter = { sellerId: String(sellerId), status: "approved" as const };
     const [items, total] = await Promise.all([
       products.find(filter)
-        .project({ fileId: 0, fileName: 0 })
+        .project({ fileId: 0, fileName: 0, demoSeedKey: 0 })
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)

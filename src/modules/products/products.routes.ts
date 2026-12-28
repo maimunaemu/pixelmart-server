@@ -36,7 +36,7 @@ function escapedRegex(input: string): RegExp {
 }
 
 function publicProduct(product: Product) {
-  const { fileId: _fileId, fileName: _fileName, ...safeProduct } = product;
+  const { fileId: _fileId, fileName: _fileName, demoSeedKey: _demoSeedKey, ...safeProduct } = product;
   return safeProduct;
 }
 
@@ -242,7 +242,7 @@ productsRouter.get(
       { $match: { status: "approved" } },
       { $sort: { createdAt: -1 } },
       { $limit: 6 },
-      { $project: { fileId: 0, fileName: 0 } },
+      { $project: { fileId: 0, fileName: 0, demoSeedKey: 0 } },
     ]).toArray();
     res.json({ products: results });
   }),
@@ -253,7 +253,7 @@ productsRouter.get(
   asyncHandler(async (_req, res) => {
     await ensureMarketplaceIndexes();
     const results = await products.find({ status: "approved" })
-      .project({ fileId: 0, fileName: 0 })
+      .project({ fileId: 0, fileName: 0, demoSeedKey: 0 })
       .sort({ totalSales: -1, createdAt: -1 })
       .limit(8).toArray();
     res.json({ products: results });
@@ -265,7 +265,7 @@ productsRouter.get(
   asyncHandler(async (_req, res) => {
     await ensureMarketplaceIndexes();
     const results = await products.find({ status: "approved" })
-      .project({ fileId: 0, fileName: 0 })
+      .project({ fileId: 0, fileName: 0, demoSeedKey: 0 })
       .sort({ createdAt: -1 }).limit(8).toArray();
     res.json({ products: results });
   }),

@@ -16,7 +16,7 @@ recommendationsRouter.post(
     const catalog = await products.find({ status: "approved" })
       .sort({ totalSales: -1, ratingAverage: -1, createdAt: -1 })
       .limit(100)
-      .project({ fileId: 0, fileName: 0 })
+      .project({ fileId: 0, fileName: 0, demoSeedKey: 0 })
       .toArray();
     if (catalog.length === 0) {
       res.json({ recommendations: [] });

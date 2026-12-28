@@ -48,7 +48,7 @@ export interface Order extends Document {
   amount: number;
   status: "pending" | "paid" | "failed" | "cancelled";
   transactionId: string;
-  gateway: "sslcommerz";
+  gateway: "sslcommerz" | "demo";
   createdAt: Date;
   paidAt?: Date;
   paymentValidation?: {
@@ -111,6 +111,7 @@ export async function recalculateProductRating(productId: string): Promise<void>
 
 const createIndexes = [
   () => users.createIndex({ role: 1, status: 1 }, { name: "role_status" }),
+  () => users.createIndex({ demoSeedKey: 1 }, { unique: true, sparse: true, name: "demo_user_seed_key" }),
   () => categories.createIndex({ slug: 1 }, { unique: true, name: "category_slug" }),
   () => categories.createIndex({ isActive: 1, name: 1 }, { name: "active_categories" }),
   () => products.createIndex({ status: 1, createdAt: -1 }, { name: "public_recent" }),
@@ -118,6 +119,7 @@ const createIndexes = [
   () => products.createIndex({ categoryId: 1, status: 1 }, { name: "category_products" }),
   () => products.createIndex({ status: 1, totalSales: -1 }, { name: "popular_products" }),
   () => products.createIndex({ status: 1, ratingAverage: -1 }, { name: "rated_products" }),
+  () => products.createIndex({ demoSeedKey: 1 }, { unique: true, sparse: true, name: "demo_product_seed_key" }),
   () => products.createIndex(
     { name: "text", description: "text", shortDescription: "text", tags: "text" },
     { name: "product_search" },
@@ -125,10 +127,12 @@ const createIndexes = [
   () => orders.createIndex({ buyerId: 1, createdAt: -1 }, { name: "buyer_orders" }),
   () => orders.createIndex({ status: 1, createdAt: -1 }, { name: "order_status_date" }),
   () => orders.createIndex({ transactionId: 1 }, { unique: true, name: "order_transaction" }),
+  () => orders.createIndex({ demoSeedKey: 1 }, { unique: true, sparse: true, name: "demo_order_seed_key" }),
   () => orders.createIndex({ "items.sellerId": 1, status: 1, paidAt: -1 }, { name: "seller_sales" }),
   () => reviews.createIndex({ productId: 1, buyerId: 1 }, { unique: true, name: "one_review_per_buyer" }),
   () => reviews.createIndex({ productId: 1, createdAt: -1 }, { name: "product_reviews" }),
   () => reviews.createIndex({ sellerId: 1, createdAt: -1 }, { name: "seller_reviews" }),
+  () => reviews.createIndex({ demoSeedKey: 1 }, { unique: true, sparse: true, name: "demo_review_seed_key" }),
   () => sellerApplications.createIndex({ userId: 1 }, { unique: true, name: "one_seller_application" }),
   () => sellerApplications.createIndex({ status: 1, createdAt: -1 }, { name: "application_status" }),
 ];
