@@ -180,6 +180,18 @@ async function productPipeline(
   return { items: facet?.items ?? [], total: facet?.total[0]?.count ?? 0 };
 }
 
+function homeProductPipeline(sort: Document, limit: number) {
+  return products.aggregate([
+    { $match: { status: "approved" } },
+    { $sort: sort },
+    { $limit: limit },
+    { $addFields: { creatorId: { $convert: { input: "$sellerId", to: "objectId", onError: null, onNull: null } } } },
+    { $lookup: { from: "users", localField: "creatorId", foreignField: "_id", pipeline: [{ $project: { name: 1, image: 1 } }], as: "creator" } },
+    { $addFields: { creator: { $first: "$creator" } } },
+    { $project: { creatorId: 0, fileId: 0, fileName: 0, demoSeedKey: 0 } },
+  ]);
+}
+
 productsRouter.get(
   "/",
   asyncHandler(async (req, res) => {
@@ -250,12 +262,7 @@ productsRouter.get(
   "/featured",
   asyncHandler(async (_req, res) => {
     await ensureMarketplaceIndexes();
-    const results = await products.aggregate([
-      { $match: { status: "approved" } },
-      { $sort: { createdAt: -1 } },
-      { $limit: 6 },
-      { $project: { fileId: 0, fileName: 0, demoSeedKey: 0 } },
-    ]).toArray();
+    const results = await homeProductPipeline({ createdAt: -1 }, 6).toArray();
     res.json({ products: results });
   }),
 );
@@ -264,10 +271,7 @@ productsRouter.get(
   "/trending",
   asyncHandler(async (_req, res) => {
     await ensureMarketplaceIndexes();
-    const results = await products.find({ status: "approved" })
-      .project({ fileId: 0, fileName: 0, demoSeedKey: 0 })
-      .sort({ totalSales: -1, createdAt: -1 })
-      .limit(8).toArray();
+    const results = await homeProductPipeline({ totalSales: -1, createdAt: -1 }, 8).toArray();
     res.json({ products: results });
   }),
 );
@@ -276,9 +280,7 @@ productsRouter.get(
   "/recent",
   asyncHandler(async (_req, res) => {
     await ensureMarketplaceIndexes();
-    const results = await products.find({ status: "approved" })
-      .project({ fileId: 0, fileName: 0, demoSeedKey: 0 })
-      .sort({ createdAt: -1 }).limit(8).toArray();
+    const results = await homeProductPipeline({ createdAt: -1 }, 8).toArray();
     res.json({ products: results });
   }),
 );
