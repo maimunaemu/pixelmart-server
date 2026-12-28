@@ -54,6 +54,8 @@ export interface Order extends Document {
     valId: string;
     validatedAt: Date;
     bankTransactionId?: string;
+    gatewayStatus?: string;
+    receivedAmount?: number | null;
   };
 }
 
