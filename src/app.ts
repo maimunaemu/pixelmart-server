@@ -11,6 +11,8 @@ import { sellerApplicationsRouter } from "./modules/seller-applications/seller-a
 import { reviewsRouter } from "./modules/reviews/reviews.routes.js";
 import { ordersRouter, paymentsRouter } from "./modules/orders/orders.routes.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
+import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
+import { recommendationsRouter } from "./modules/recommendations/recommendations.routes.js";
 import { HttpError } from "./utils/http-error.js";
 
 const app = express();
@@ -37,6 +39,8 @@ app.use("/api/reviews", reviewsRouter);
 app.use("/api/orders", ordersRouter);
 app.use("/api/payments", paymentsRouter);
 app.use("/api/admin", adminRouter);
+app.use("/api/dashboard", dashboardRouter);
+app.use("/api/recommendations", recommendationsRouter);
 app.use("/api/profile", profileRouter);
 
 app.use((_req, _res, next) => {

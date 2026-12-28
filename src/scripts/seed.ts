@@ -1,6 +1,8 @@
 import "dotenv/config";
+import { ObjectId, GridFSBucket } from "mongodb";
 import { auth } from "../config/auth.js";
 import { connectToDatabase, mongoClient } from "../config/database.js";
+import { ensureMarketplaceIndexes } from "../modules/marketplace.js";
 
 const categories = [
   {
@@ -117,7 +119,117 @@ async function seed() {
     );
   }
 
-  console.log(`Admin account and ${categories.length} categories are ready`);
+  const demoSellerEmail = "demo-creator@pixelmart.local";
+  let demoSeller = await users.findOne({ email: demoSellerEmail });
+  if (!demoSeller) {
+    const sellerId = new ObjectId();
+    await users.insertOne({
+      _id: sellerId,
+      name: "PixelMart Demo Creator",
+      email: demoSellerEmail,
+      emailVerified: false,
+      image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80",
+      role: "seller",
+      status: "active",
+      bio: "A sample creator account showcasing downloadable resources.",
+      createdAt: now,
+      updatedAt: now,
+    });
+    demoSeller = await users.findOne({ _id: sellerId });
+  } else if (demoSeller.role !== "admin") {
+    await users.updateOne({ _id: demoSeller._id }, { $set: { role: "seller", status: "active" } });
+    demoSeller.role = "seller";
+    demoSeller.status = "active";
+  }
+  if (!demoSeller) throw new Error("Demo creator account could not be created");
+
+  await ensureMarketplaceIndexes();
+  const bucket = new GridFSBucket(database, { bucketName: "digitalProducts" });
+  const demoProducts = [
+    {
+      seedKey: "starter-brand-guide",
+      name: "Minimal Brand Starter Guide",
+      shortDescription: "A practical checklist for building a clear visual identity.",
+      description: "A concise, downloadable guide for planning a consistent brand identity, with a checklist for color, typography, and asset handoff.",
+      categorySlug: "ebooks",
+      thumbnail: "https://images.unsplash.com/photo-1558655146-d09347e92766?auto=format&fit=crop&w=1200&q=85",
+      price: 12,
+      discountPrice: 8,
+      tags: ["branding", "guide", "identity"],
+      fileContents: "PixelMart demo resource: Minimal Brand Starter Guide\nUse this sample file to verify paid digital downloads.",
+    },
+    {
+      seedKey: "landing-page-planning-kit",
+      name: "Landing Page Planning Kit",
+      shortDescription: "A lightweight planning resource for product landing pages.",
+      description: "Organize a landing page with a clear audience, message, feature hierarchy, and conversion path using this starter planning kit.",
+      categorySlug: "website-templates",
+      thumbnail: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=85",
+      price: 18,
+      discountPrice: null,
+      tags: ["landing page", "planning", "web"],
+      fileContents: "PixelMart demo resource: Landing Page Planning Kit\nUse this sample file to verify paid digital downloads.",
+    },
+    {
+      seedKey: "interface-design-notes",
+      name: "Interface Design Notes",
+      shortDescription: "A compact reference for accessible interface decisions.",
+      description: "A short reference document covering layout, contrast, reusable components, and practical accessibility checks for interface work.",
+      categorySlug: "ebooks",
+      thumbnail: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=85",
+      price: 9,
+      discountPrice: 6,
+      tags: ["interface", "accessibility", "design"],
+      fileContents: "PixelMart demo resource: Interface Design Notes\nUse this sample file to verify paid digital downloads.",
+    },
+  ];
+
+  for (const item of demoProducts) {
+    const existing = await database.collection("products").findOne({
+      demoSeedKey: item.seedKey,
+      sellerId: String(demoSeller._id),
+    });
+    if (existing) continue;
+    const category = await categoryCollection.findOne({ slug: item.categorySlug, isActive: true });
+    if (!category) throw new Error(`Active demo product category not found: ${item.categorySlug}`);
+    const productId = new ObjectId();
+    const fileName = `${item.seedKey}.txt`;
+    const upload = bucket.openUploadStream(fileName, {
+      metadata: { productId: String(productId), sellerId: String(demoSeller._id), contentType: "text/plain" },
+    });
+    upload.end(Buffer.from(item.fileContents, "utf8"));
+    await new Promise<void>((resolve, reject) => {
+      upload.once("finish", resolve);
+      upload.once("error", reject);
+    });
+    await database.collection("products").insertOne({
+      _id: productId,
+      demoSeedKey: item.seedKey,
+      sellerId: String(demoSeller._id),
+      name: item.name,
+      shortDescription: item.shortDescription,
+      description: item.description,
+      categoryId: String(category._id),
+      categoryName: category.name,
+      thumbnail: item.thumbnail,
+      previewImages: [item.thumbnail],
+      price: item.price,
+      discountPrice: item.discountPrice,
+      tags: item.tags,
+      fileType: "txt",
+      fileSize: Buffer.byteLength(item.fileContents, "utf8"),
+      fileId: upload.id,
+      fileName,
+      status: "approved",
+      ratingAverage: 0,
+      ratingCount: 0,
+      totalSales: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  console.log(`Admin account, ${categories.length} categories, and ${demoProducts.length} demo products are ready`);
 }
 
 try {
