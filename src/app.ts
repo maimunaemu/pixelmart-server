@@ -6,6 +6,7 @@ import { errorHandler } from "./middlewares/error-handler.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { profileRouter } from "./modules/profile/profile.routes.js";
 import { categoriesRouter } from "./modules/categories/categories.routes.js";
+import { productsRouter } from "./modules/products/products.routes.js";
 import { HttpError } from "./utils/http-error.js";
 
 const app = express();
@@ -25,6 +26,7 @@ app.all("/api/auth/*", authHandler);
 app.use(express.json({ limit: "1mb" }));
 app.use("/api/health", healthRouter);
 app.use("/api/categories", categoriesRouter);
+app.use("/api/products", productsRouter);
 app.use("/api/profile", profileRouter);
 
 app.use((_req, _res, next) => {

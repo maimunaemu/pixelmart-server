@@ -1,0 +1,426 @@
+import express, { Router } from "express";
+import { GridFSBucket, ObjectId, type Document } from "mongodb";
+import { mongoDb } from "../../config/database.js";
+import { verifyBuyer, verifySeller, verifyToken } from "../../middlewares/auth.js";
+import {
+  categories,
+  currentUserId,
+  ensureMarketplaceIndexes,
+  orders,
+  parseObjectId,
+  positiveInteger,
+  products,
+  type Product,
+  type ProductStatus,
+} from "../marketplace.js";
+import { asyncHandler } from "../../utils/async-handler.js";
+import { HttpError } from "../../utils/http-error.js";
+
+export const productsRouter = Router();
+const privateFiles = new GridFSBucket(mongoDb, { bucketName: "digitalProducts" });
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
+const allowedFileTypes: Record<string, string[]> = {
+  zip: ["application/zip", "application/x-zip-compressed", "application/octet-stream"],
+  pdf: ["application/pdf"],
+  png: ["image/png"],
+  jpg: ["image/jpeg"],
+  jpeg: ["image/jpeg"],
+  svg: ["image/svg+xml"],
+  mp4: ["video/mp4"],
+  txt: ["text/plain"],
+};
+
+function escapedRegex(input: string): RegExp {
+  return new RegExp(input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+}
+
+function publicProduct(product: Product) {
+  const { fileId: _fileId, fileName: _fileName, ...safeProduct } = product;
+  return safeProduct;
+}
+
+function asString(value: unknown, label: string, maxLength: number): string {
+  if (typeof value !== "string" || !value.trim() || value.trim().length > maxLength) {
+    throw new HttpError(400, `${label} must be a non-empty string of at most ${maxLength} characters`);
+  }
+  return value.trim();
+}
+
+function asPrice(value: unknown, label: string): number {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0 || amount > 1000000) {
+    throw new HttpError(400, `${label} must be a valid non-negative price`);
+  }
+  return Math.round(amount * 100) / 100;
+}
+
+async function productInput(body: unknown) {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new HttpError(400, "A product object is required");
+  }
+  const input = body as Record<string, unknown>;
+  const categoryId = asString(input.categoryId, "categoryId", 100);
+  const category = await categories.findOne({ _id: parseObjectId(categoryId, "categoryId"), isActive: true });
+  if (!category) throw new HttpError(400, "Choose an active category");
+
+  const fileType = asString(input.fileType, "fileType", 16).toLowerCase().replace(/^\./, "");
+  if (!allowedFileTypes[fileType]) throw new HttpError(400, "Unsupported digital file type");
+  const rawTags = input.tags ?? [];
+  const rawPreviews = input.previewImages ?? [];
+  if (!Array.isArray(rawTags) || rawTags.length > 20 || rawTags.some((tag) => typeof tag !== "string")) {
+    throw new HttpError(400, "tags must be an array of up to 20 strings");
+  }
+  if (!Array.isArray(rawPreviews) || rawPreviews.length > 10 || rawPreviews.some((url) => typeof url !== "string")) {
+    throw new HttpError(400, "previewImages must be an array of up to 10 URLs");
+  }
+  const price = asPrice(input.price, "price");
+  const discountPrice = input.discountPrice == null || input.discountPrice === ""
+    ? null
+    : asPrice(input.discountPrice, "discountPrice");
+  if (discountPrice !== null && (discountPrice >= price || price === 0)) {
+    throw new HttpError(400, "discountPrice must be less than the regular price");
+  }
+  return {
+    name: asString(input.name, "name", 120),
+    shortDescription: asString(input.shortDescription, "shortDescription", 300),
+    description: asString(input.description, "description", 10000),
+    categoryId,
+    categoryName: String(category.name),
+    thumbnail: asString(input.thumbnail, "thumbnail", 2048),
+    previewImages: rawPreviews.map((url) => asString(url, "preview image", 2048)),
+    price,
+    discountPrice,
+    tags: rawTags.map((tag) => (tag as string).trim().slice(0, 40)).filter(Boolean),
+    fileType,
+  };
+}
+
+async function productPipeline(
+  match: Document,
+  page: number,
+  limit: number,
+  sort: Document,
+  finalPriceRange: Document,
+) {
+  const finalPrice = {
+    $cond: [
+      { $and: [{ $gt: ["$discountPrice", 0] }, { $lt: ["$discountPrice", "$price"] }] },
+      "$discountPrice",
+      "$price",
+    ],
+  };
+  const result = await products.aggregate([
+    { $match: match },
+    { $addFields: { finalPrice } },
+    ...(Object.keys(finalPriceRange).length ? [{ $match: { finalPrice: finalPriceRange } }] : []),
+    { $sort: sort },
+    {
+      $facet: {
+        items: [
+          { $skip: (page - 1) * limit },
+          { $limit: limit },
+          { $lookup: {
+            from: "users",
+            let: { seller: { $convert: { input: "$sellerId", to: "objectId", onError: null, onNull: null } } },
+            pipeline: [{ $match: { $expr: { $eq: ["$_id", "$$seller"] } } }, { $project: { name: 1, image: 1 } }],
+            as: "creator",
+          } },
+          { $addFields: { creator: { $first: "$creator" } } },
+          { $project: { fileId: 0, fileName: 0, finalPrice: 1, name: 1, shortDescription: 1, description: 1, categoryId: 1, categoryName: 1, thumbnail: 1, previewImages: 1, price: 1, discountPrice: 1, tags: 1, fileType: 1, fileSize: 1, status: 1, ratingAverage: 1, ratingCount: 1, totalSales: 1, createdAt: 1, sellerId: 1, creator: 1 } },
+        ],
+        total: [{ $count: "count" }],
+      },
+    },
+  ]).toArray();
+  const facet = result[0] as { items: Document[]; total: Array<{ count: number }> } | undefined;
+  return { items: facet?.items ?? [], total: facet?.total[0]?.count ?? 0 };
+}
+
+productsRouter.get(
+  "/",
+  asyncHandler(async (req, res) => {
+    await ensureMarketplaceIndexes();
+    const page = positiveInteger(req.query.page, 1, 100000);
+    const limit = positiveInteger(req.query.limit, 12, 100);
+    const match: Document = { status: "approved" };
+    const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+    if (search) {
+      if (search.length > 100) throw new HttpError(400, "Search must be at most 100 characters");
+      const regex = escapedRegex(search);
+      const matchedUsers = await mongoDb.collection("users")
+        .find({ name: regex }, { projection: { _id: 1 } }).limit(200).toArray();
+      match.$or = [
+        { name: regex },
+        { description: regex },
+        { shortDescription: regex },
+        { tags: regex },
+        { categoryName: regex },
+        ...matchedUsers.map((user) => ({ sellerId: String(user._id) })),
+      ];
+    }
+
+    const category = typeof req.query.category === "string" ? req.query.category : undefined;
+    const categoryId = typeof req.query.categoryId === "string" ? req.query.categoryId : undefined;
+    if (categoryId) {
+      match.categoryId = String(parseObjectId(categoryId, "categoryId"));
+    } else if (category) {
+      const foundCategory = await categories.findOne({ slug: category, isActive: true });
+      if (!foundCategory) {
+        res.json({ products: [], pagination: { total: 0, page, limit, totalPages: 0 } });
+        return;
+      }
+      match.categoryId = String(foundCategory._id);
+    }
+    if (typeof req.query.fileType === "string") match.fileType = req.query.fileType.toLowerCase().replace(/^\./, "");
+    if (req.query.minRating !== undefined) {
+      const minRating = Number(req.query.minRating);
+      if (!Number.isFinite(minRating) || minRating < 0 || minRating > 5) throw new HttpError(400, "minRating must be between 0 and 5");
+      match.ratingAverage = { $gte: minRating };
+    }
+    const finalPriceRange: Document = {};
+    for (const [param, operator] of [["minPrice", "$gte"], ["maxPrice", "$lte"]] as const) {
+      if (req.query[param] !== undefined) {
+        const amount = Number(req.query[param]);
+        if (!Number.isFinite(amount) || amount < 0) throw new HttpError(400, `${param} must be a non-negative number`);
+        finalPriceRange[operator] = amount;
+      }
+    }
+    const sortKey = typeof req.query.sort === "string" ? req.query.sort : "recent";
+    const sortOptions: Record<string, Document> = {
+      recent: { createdAt: -1 },
+      price_asc: { finalPrice: 1, createdAt: -1 },
+      price_desc: { finalPrice: -1, createdAt: -1 },
+      popular: { totalSales: -1, createdAt: -1 },
+      rating: { ratingAverage: -1, createdAt: -1 },
+    };
+    if (!sortOptions[sortKey]) throw new HttpError(400, "Unsupported product sort");
+    const { items, total } = await productPipeline(match, page, limit, sortOptions[sortKey], finalPriceRange);
+    res.json({
+      products: items,
+      pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    });
+  }),
+);
+
+productsRouter.get(
+  "/featured",
+  asyncHandler(async (_req, res) => {
+    await ensureMarketplaceIndexes();
+    const results = await products.aggregate([
+      { $match: { status: "approved" } },
+      { $sort: { createdAt: -1 } },
+      { $limit: 6 },
+      { $project: { fileId: 0, fileName: 0 } },
+    ]).toArray();
+    res.json({ products: results });
+  }),
+);
+
+productsRouter.get(
+  "/trending",
+  asyncHandler(async (_req, res) => {
+    await ensureMarketplaceIndexes();
+    const results = await products.find({ status: "approved" })
+      .project({ fileId: 0, fileName: 0 })
+      .sort({ totalSales: -1, createdAt: -1 })
+      .limit(8).toArray();
+    res.json({ products: results });
+  }),
+);
+
+productsRouter.get(
+  "/recent",
+  asyncHandler(async (_req, res) => {
+    await ensureMarketplaceIndexes();
+    const results = await products.find({ status: "approved" })
+      .project({ fileId: 0, fileName: 0 })
+      .sort({ createdAt: -1 }).limit(8).toArray();
+    res.json({ products: results });
+  }),
+);
+
+productsRouter.get(
+  "/featured-creators",
+  asyncHandler(async (_req, res) => {
+    await ensureMarketplaceIndexes();
+    const creators = await products.aggregate([
+      { $match: { status: "approved" } },
+      { $group: { _id: "$sellerId", publishedProducts: { $sum: 1 }, sales: { $sum: "$totalSales" } } },
+      { $sort: { sales: -1, publishedProducts: -1 } },
+      { $limit: 6 },
+      { $addFields: { creatorId: { $convert: { input: "$_id", to: "objectId", onError: null, onNull: null } } } },
+      { $lookup: { from: "users", localField: "creatorId", foreignField: "_id", as: "user" } },
+      { $unwind: "$user" },
+      { $project: { _id: 0, id: "$user._id", name: "$user.name", image: "$user.image", publishedProducts: 1 } },
+    ]).toArray();
+    res.json({ creators });
+  }),
+);
+
+productsRouter.get(
+  "/:id",
+  asyncHandler(async (req, res) => {
+    const product = await products.findOne({
+      _id: parseObjectId(req.params.id),
+      status: "approved",
+    });
+    if (!product) throw new HttpError(404, "Product not found");
+    const creator = await mongoDb.collection("users").findOne(
+      { _id: parseObjectId(product.sellerId, "sellerId") },
+      { projection: { name: 1, image: 1, bio: 1 } },
+    );
+    const productReviews = await mongoDb.collection("reviews").aggregate([
+      { $match: { productId: String(product._id) } },
+      { $sort: { createdAt: -1 } },
+      { $limit: 100 },
+      { $addFields: { reviewer: { $convert: { input: "$buyerId", to: "objectId", onError: null, onNull: null } } } },
+      { $lookup: { from: "users", localField: "reviewer", foreignField: "_id", as: "buyer" } },
+      { $unwind: "$buyer" },
+      { $project: { rating: 1, comment: 1, createdAt: 1, reviewerName: "$buyer.name" } },
+    ]).toArray();
+    res.json({ product: publicProduct(product), creator, reviews: productReviews });
+  }),
+);
+
+productsRouter.get(
+  "/:id/download",
+  verifyToken,
+  verifyBuyer,
+  asyncHandler(async (req, res) => {
+    const buyerId = currentUserId(req);
+    const product = await products.findOne({
+      _id: parseObjectId(req.params.id),
+      status: "approved",
+      fileId: { $exists: true },
+    });
+    if (!product?.fileId) throw new HttpError(404, "Digital file not found");
+    const paidOrder = await orders.findOne({
+      buyerId,
+      status: "paid",
+      "items.productId": String(product._id),
+    });
+    if (!paidOrder) throw new HttpError(403, "A paid purchase is required to download this product");
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Content-Disposition", `attachment; filename="${(product.fileName ?? "download").replace(/["\\\r\n]/g, "_")}"`);
+    const stream = privateFiles.openDownloadStream(product.fileId);
+    stream.on("error", (error: Error) => {
+      if (!res.headersSent) res.status(404).json({ message: "Digital file is unavailable" });
+      else res.destroy(error);
+    });
+    stream.pipe(res);
+  }),
+);
+
+productsRouter.post(
+  "/",
+  verifyToken,
+  verifySeller,
+  asyncHandler(async (req, res) => {
+    await ensureMarketplaceIndexes();
+    const now = new Date();
+    const fields = await productInput(req.body);
+    const product = {
+      ...fields,
+      _id: new ObjectId(),
+      sellerId: currentUserId(req),
+      fileSize: 0,
+      status: "pending" as const,
+      ratingAverage: 0,
+      ratingCount: 0,
+      totalSales: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await products.insertOne(product);
+    res.status(201).json({ product: publicProduct(product) });
+  }),
+);
+
+productsRouter.get(
+  "/seller/mine",
+  verifyToken,
+  verifySeller,
+  asyncHandler(async (req, res) => {
+    await ensureMarketplaceIndexes();
+    const page = positiveInteger(req.query.page, 1, 100000);
+    const limit = positiveInteger(req.query.limit, 20, 100);
+    const statuses: ProductStatus[] = ["pending", "approved", "rejected", "archived"];
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
+    if (status && !statuses.includes(status as ProductStatus)) throw new HttpError(400, "Unsupported product status");
+    const filter = { sellerId: currentUserId(req), ...(status ? { status: status as ProductStatus } : {}) };
+    const [items, total] = await Promise.all([
+      products.find(filter).project({ fileId: 0, fileName: 0 }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).toArray(),
+      products.countDocuments(filter),
+    ]);
+    res.json({ products: items, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } });
+  }),
+);
+
+productsRouter.patch(
+  "/:id",
+  verifyToken,
+  verifySeller,
+  asyncHandler(async (req, res) => {
+    const id = parseObjectId(req.params.id);
+    const product = await products.findOne({ _id: id, sellerId: currentUserId(req) });
+    if (!product) throw new HttpError(404, "Product not found");
+    if (product.status === "archived") throw new HttpError(409, "Archived products cannot be edited");
+    const fields = await productInput(req.body);
+    await products.updateOne(
+      { _id: id, sellerId: currentUserId(req) },
+      { $set: { ...fields, status: "pending", updatedAt: new Date() }, $unset: { rejectionReason: "" } },
+    );
+    res.json({ message: "Product updated and submitted for approval" });
+  }),
+);
+
+productsRouter.post(
+  "/:id/archive",
+  verifyToken,
+  verifySeller,
+  asyncHandler(async (req, res) => {
+    const result = await products.updateOne(
+      { _id: parseObjectId(req.params.id), sellerId: currentUserId(req), status: { $ne: "archived" } },
+      { $set: { status: "archived", updatedAt: new Date() } },
+    );
+    if (!result.matchedCount) throw new HttpError(404, "Product not found");
+    res.json({ message: "Product archived" });
+  }),
+);
+
+productsRouter.put(
+  "/:id/file",
+  verifyToken,
+  verifySeller,
+  express.raw({ type: "*/*", limit: "4mb" }),
+  asyncHandler(async (req, res) => {
+    const productId = parseObjectId(req.params.id);
+    const product = await products.findOne({ _id: productId, sellerId: currentUserId(req) });
+    if (!product) throw new HttpError(404, "Product not found");
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, "A digital file body is required");
+    if (req.body.length > MAX_FILE_BYTES) throw new HttpError(413, "Digital files must be 4 MB or smaller");
+    const fileName = req.header("x-file-name")?.trim() ?? "";
+    if (!fileName || fileName.length > 255) throw new HttpError(400, "Provide a valid x-file-name header");
+    const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
+    const mimeType = (req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (!allowedFileTypes[extension] || !allowedFileTypes[extension].includes(mimeType)) {
+      throw new HttpError(415, "The file extension and content type are not supported");
+    }
+    if (extension !== product.fileType) throw new HttpError(400, "Uploaded file type must match the product's declared file type");
+    const upload = privateFiles.openUploadStream(`${productId}-${Date.now()}-${fileName}`, {
+      metadata: { productId: String(productId), sellerId: currentUserId(req), contentType: mimeType },
+    });
+    upload.end(req.body);
+    await new Promise<void>((resolve, reject) => {
+      upload.once("finish", resolve);
+      upload.once("error", reject);
+    });
+    const priorFileId = product.fileId;
+    await products.updateOne(
+      { _id: productId, sellerId: currentUserId(req) },
+      { $set: { fileId: upload.id, fileName, fileSize: req.body.length, status: "pending", updatedAt: new Date() }, $unset: { rejectionReason: "" } },
+    );
+    if (priorFileId) await privateFiles.delete(priorFileId);
+    res.json({ message: "Private digital file uploaded", fileSize: req.body.length, status: "pending" });
+  }),
+);
