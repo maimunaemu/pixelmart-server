@@ -167,8 +167,10 @@ async function finalizePayment(transactionId: string, valId: string) {
       { _id: parseObjectId(item.productId), status: { $in: ["approved", "archived"] } },
       { $inc: { totalSales: item.quantity } },
     )));
+    return true;
   }
-  return true;
+  const latest = await orders.findOne({ _id: order._id, status: "paid" }, { projection: { _id: 1 } });
+  return latest !== null;
 }
 
 ordersRouter.post(

@@ -290,8 +290,8 @@ dashboardRouter.get(
     const [totalUsers, totalSellers, totalBuyers, totalProducts, pendingProducts, totalOrders, revenue, monthlySales, registrations, categories] =
       await Promise.all([
         users.countDocuments({}),
-        users.countDocuments({ role: "seller", status: { $ne: "blocked" } }),
-        users.countDocuments({ role: "buyer", status: { $ne: "blocked" } }),
+        users.countDocuments({ role: "seller" }),
+        users.countDocuments({ role: "buyer" }),
         products.countDocuments({}),
         products.countDocuments({ status: "pending" }),
         orders.countDocuments({}),

@@ -158,7 +158,7 @@ async function productPipeline(
             as: "creator",
           } },
           { $addFields: { creator: { $first: "$creator" } } },
-          { $project: { fileId: 0, fileName: 0, finalPrice: 1, name: 1, shortDescription: 1, description: 1, categoryId: 1, categoryName: 1, thumbnail: 1, previewImages: 1, price: 1, discountPrice: 1, tags: 1, fileType: 1, fileSize: 1, status: 1, ratingAverage: 1, ratingCount: 1, totalSales: 1, createdAt: 1, sellerId: 1, creator: 1 } },
+          { $project: { finalPrice: 1, name: 1, shortDescription: 1, description: 1, categoryId: 1, categoryName: 1, thumbnail: 1, previewImages: 1, price: 1, discountPrice: 1, tags: 1, fileType: 1, fileSize: 1, status: 1, ratingAverage: 1, ratingCount: 1, totalSales: 1, createdAt: 1, sellerId: 1, creator: 1 } },
         ],
         total: [{ $count: "count" }],
       },
