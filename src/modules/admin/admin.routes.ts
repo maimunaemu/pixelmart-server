@@ -290,7 +290,18 @@ adminRouter.get(
   asyncHandler(async (req, res) => {
     const order = await orders.findOne({ _id: parseObjectId(req.params.id, "order id") });
     if (!order) throw new HttpError(404, "Order not found");
-    res.json({ order });
+    const { paymentValidation, ...safeOrder } = order;
+    res.json({
+      order: {
+        ...safeOrder,
+        paymentValidation: paymentValidation
+          ? {
+              gatewayStatus: paymentValidation.gatewayStatus,
+              validatedAt: paymentValidation.validatedAt,
+            }
+          : null,
+      },
+    });
   }),
 );
 
@@ -308,9 +319,23 @@ adminRouter.get(
       filter.transactionId = safeRegex(req.query.search.trim().slice(0, 100));
     }
     const [items, total] = await Promise.all([
-      orders.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit)
-        .project({ _id: 1, buyerEmail: 1, amount: 1, status: 1, gateway: 1, transactionId: 1, createdAt: 1, paidAt: 1, paymentValidation: 1 })
-        .toArray(),
+      orders.aggregate([
+        { $match: filter },
+        { $sort: { createdAt: -1 } },
+        { $skip: (page - 1) * limit },
+        { $limit: limit },
+        { $project: {
+          buyerEmail: 1,
+          amount: 1,
+          status: 1,
+          gateway: 1,
+          transactionId: 1,
+          createdAt: 1,
+          paidAt: 1,
+          validationStatus: "$paymentValidation.gatewayStatus",
+          validatedAt: "$paymentValidation.validatedAt",
+        } },
+      ]).toArray(),
       orders.countDocuments(filter),
     ]);
     res.json({ payments: items, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } });
