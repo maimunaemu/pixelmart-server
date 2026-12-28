@@ -10,6 +10,7 @@ import {
   parseObjectId,
   positiveInteger,
   products,
+  reviews,
   type Product,
   type ProductStatus,
 } from "../marketplace.js";
@@ -52,6 +53,37 @@ function asPrice(value: unknown, label: string): number {
     throw new HttpError(400, `${label} must be a valid non-negative price`);
   }
   return Math.round(amount * 100) / 100;
+}
+
+function validFileSignature(extension: string, file: Buffer): boolean {
+  switch (extension) {
+    case "zip":
+      return file.length >= 4 &&
+        file[0] === 0x50 && file[1] === 0x4b &&
+        [0x03, 0x05, 0x07].includes(file[2]) &&
+        [0x04, 0x06, 0x08].includes(file[3]);
+    case "pdf":
+      return file.subarray(0, 5).toString("ascii") === "%PDF-";
+    case "png":
+      return file.length >= 8 && file.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    case "jpg":
+    case "jpeg":
+      return file.length >= 3 && file[0] === 0xff && file[1] === 0xd8 && file[2] === 0xff;
+    case "svg":
+      return /^(?:<\?xml[\s\S]*?\?>\s*)?<svg\b/i.test(file.toString("utf8").replace(/^\uFEFF/, "").trimStart());
+    case "mp4":
+      return file.length >= 12 && file.toString("ascii", 4, 8) === "ftyp";
+    case "txt":
+      if (file.includes(0)) return false;
+      try {
+        new TextDecoder("utf-8", { fatal: true }).decode(file);
+        return true;
+      } catch {
+        return false;
+      }
+    default:
+      return false;
+  }
 }
 
 async function productInput(body: unknown) {
@@ -290,7 +322,6 @@ productsRouter.get(
     const buyerId = currentUserId(req);
     const product = await products.findOne({
       _id: parseObjectId(req.params.id),
-      status: "approved",
       fileId: { $exists: true },
     });
     if (!product?.fileId) throw new HttpError(404, "Digital file not found");
@@ -374,6 +405,28 @@ productsRouter.patch(
   }),
 );
 
+productsRouter.delete(
+  "/:id",
+  verifyToken,
+  verifySeller,
+  asyncHandler(async (req, res) => {
+    const id = parseObjectId(req.params.id);
+    const product = await products.findOne({ _id: id, sellerId: currentUserId(req) });
+    if (!product) throw new HttpError(404, "Product not found");
+    const activeOrders = await orders.countDocuments({
+      status: { $in: ["pending", "paid"] },
+      "items.productId": String(id),
+    });
+    if (product.totalSales > 0 || activeOrders > 0) {
+      throw new HttpError(409, "Products with purchases or pending payments must be archived, not deleted");
+    }
+    if (product.fileId) await privateFiles.delete(product.fileId);
+    await reviews.deleteMany({ productId: String(id) });
+    await products.deleteOne({ _id: id, sellerId: currentUserId(req) });
+    res.json({ message: "Product deleted" });
+  }),
+);
+
 productsRouter.post(
   "/:id/archive",
   verifyToken,
@@ -397,6 +450,7 @@ productsRouter.put(
     const productId = parseObjectId(req.params.id);
     const product = await products.findOne({ _id: productId, sellerId: currentUserId(req) });
     if (!product) throw new HttpError(404, "Product not found");
+    if (product.status === "archived") throw new HttpError(409, "Archived products cannot be changed");
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, "A digital file body is required");
     if (req.body.length > MAX_FILE_BYTES) throw new HttpError(413, "Digital files must be 4 MB or smaller");
     const fileName = req.header("x-file-name")?.trim() ?? "";
@@ -407,6 +461,7 @@ productsRouter.put(
       throw new HttpError(415, "The file extension and content type are not supported");
     }
     if (extension !== product.fileType) throw new HttpError(400, "Uploaded file type must match the product's declared file type");
+    if (!validFileSignature(extension, req.body)) throw new HttpError(415, "Uploaded file contents do not match the declared file type");
     const upload = privateFiles.openUploadStream(`${productId}-${Date.now()}-${fileName}`, {
       metadata: { productId: String(productId), sellerId: currentUserId(req), contentType: mimeType },
     });

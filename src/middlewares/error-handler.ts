@@ -26,6 +26,11 @@ export const errorHandler: ErrorRequestHandler = (
     return;
   }
 
+  if (typeof error === "object" && error !== null && "type" in error && error.type === "entity.too.large") {
+    res.status(413).json({ message: "Request body exceeds the allowed size" });
+    return;
+  }
+
   console.error(error);
   res.status(500).json({ message: "Internal server error" });
 };

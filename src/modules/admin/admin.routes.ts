@@ -243,11 +243,14 @@ adminRouter.delete(
     const id = parseObjectId(req.params.id, "product id");
     const product = await products.findOne({ _id: id });
     if (!product) throw new HttpError(404, "Product not found");
-    if (product.totalSales > 0) throw new HttpError(409, "Products with purchases must be archived, not deleted");
-    await products.deleteOne({ _id: id });
-    await reviews.deleteMany({ productId: String(id) });
+    const activeOrders = await orders.countDocuments({
+      status: { $in: ["pending", "paid"] },
+      "items.productId": String(id),
+    });
+    if (product.totalSales > 0 || activeOrders > 0) throw new HttpError(409, "Products with purchases or pending payments must be archived, not deleted");
     if (product.fileId) await privateFiles.delete(product.fileId);
-    await recalculateProductRating(String(id));
+    await reviews.deleteMany({ productId: String(id) });
+    await products.deleteOne({ _id: id });
     res.json({ message: "Product deleted" });
   }),
 );
