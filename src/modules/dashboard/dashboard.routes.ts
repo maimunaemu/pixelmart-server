@@ -23,7 +23,7 @@ dashboardRouter.get(
   asyncHandler(async (req, res) => {
     await ensureMarketplaceIndexes();
     const buyerId = currentUserId(req);
-    const [orderStats, boughtProducts, reviewCount, recentOrders] = await Promise.all([
+    const [orderStats, boughtProducts, reviewCount, recentOrders, recentDownloads] = await Promise.all([
       orders.aggregate([
         { $match: { buyerId, status: "paid" } },
         { $group: { _id: null, totalPurchases: { $sum: 1 }, totalSpent: { $sum: "$amount" } } },
@@ -36,6 +36,20 @@ dashboardRouter.get(
       ]).toArray(),
       reviews.countDocuments({ buyerId, isRemoved: { $ne: true } }),
       orders.find({ buyerId }).sort({ createdAt: -1 }).limit(5).project({ paymentValidation: 0 }).toArray(),
+      orders.aggregate([
+        { $match: { buyerId, status: "paid" } },
+        { $unwind: "$items" },
+        { $match: { "items.lastDownloadedAt": { $exists: true } } },
+        { $sort: { "items.lastDownloadedAt": -1 } },
+        { $limit: 5 },
+        { $project: {
+          _id: 0,
+          orderId: "$_id",
+          productId: "$items.productId",
+          productName: "$items.name",
+          downloadedAt: "$items.lastDownloadedAt",
+        } },
+      ]).toArray(),
     ]);
     res.json({
       stats: {
@@ -45,6 +59,7 @@ dashboardRouter.get(
         totalReviews: reviewCount,
       },
       recentOrders,
+      recentDownloads,
     });
   }),
 );

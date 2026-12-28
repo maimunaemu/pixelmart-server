@@ -36,6 +36,7 @@ export interface OrderItem {
   name: string;
   price: number;
   quantity: number;
+  lastDownloadedAt?: Date;
 }
 
 export interface Order extends Document {

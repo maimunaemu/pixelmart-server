@@ -329,8 +329,13 @@ productsRouter.get(
       buyerId,
       status: "paid",
       "items.productId": String(product._id),
-    });
+    }, { sort: { paidAt: -1 }, projection: { _id: 1 } });
     if (!paidOrder) throw new HttpError(403, "A paid purchase is required to download this product");
+    await orders.updateOne(
+      { _id: paidOrder._id, buyerId, status: "paid" },
+      { $set: { "items.$[purchasedProduct].lastDownloadedAt": new Date() } },
+      { arrayFilters: [{ "purchasedProduct.productId": String(product._id) }] },
+    );
     res.setHeader("Content-Type", "application/octet-stream");
     res.setHeader("Content-Disposition", `attachment; filename="${(product.fileName ?? "download").replace(/["\\\r\n]/g, "_")}"`);
     const stream = privateFiles.openDownloadStream(product.fileId);
