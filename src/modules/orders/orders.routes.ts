@@ -19,6 +19,15 @@ export const ordersRouter = Router();
 const sslSandbox = "https://sandbox.sslcommerz.com";
 const sslLive = "https://securepay.sslcommerz.com";
 
+type CheckoutCustomer = {
+  name: string;
+  phone: string;
+  address: string;
+  city: string;
+  postcode: string;
+  country: string;
+};
+
 function configuredUrls() {
   const serverUrl = process.env.SERVER_PUBLIC_URL?.replace(/\/+$/, "");
   const clientUrl = process.env.CLIENT_URL?.replace(/\/+$/, "");
@@ -42,7 +51,26 @@ function objectBody(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-async function initiateGateway(order: Order, name: string) {
+function checkoutCustomer(value: unknown): CheckoutCustomer {
+  const body = objectBody(value);
+  function requiredField(field: keyof CheckoutCustomer, maxLength: number): string {
+    const fieldValue = body[field];
+    if (typeof fieldValue !== "string" || !fieldValue.trim() || fieldValue.trim().length > maxLength) {
+      throw new HttpError(400, `Customer ${field} must be 1-${maxLength} characters`);
+    }
+    return fieldValue.trim();
+  }
+  return {
+    name: requiredField("name", 100),
+    phone: requiredField("phone", 32),
+    address: requiredField("address", 200),
+    city: requiredField("city", 100),
+    postcode: requiredField("postcode", 20),
+    country: requiredField("country", 56),
+  };
+}
+
+async function initiateGateway(order: Order, customer: CheckoutCustomer) {
   const credentials = sslCredentials();
   const { serverUrl } = configuredUrls();
   const origin = credentials.live ? sslLive : sslSandbox;
@@ -60,13 +88,13 @@ async function initiateGateway(order: Order, name: string) {
     product_name: order.items.map((item) => item.name).join(", ").slice(0, 250),
     product_category: "Digital products",
     product_profile: "non-physical-goods",
-    cus_name: name.slice(0, 100),
+    cus_name: customer.name,
     cus_email: order.buyerEmail,
-    cus_add1: "N/A",
-    cus_city: "N/A",
-    cus_postcode: "0000",
-    cus_country: "Bangladesh",
-    cus_phone: "00000000000",
+    cus_add1: customer.address,
+    cus_city: customer.city,
+    cus_postcode: customer.postcode,
+    cus_country: customer.country,
+    cus_phone: customer.phone,
   });
   const response = await fetch(`${origin}/gwprocess/v4/api.php`, {
     method: "POST",
@@ -180,6 +208,7 @@ ordersRouter.post(
   asyncHandler(async (req, res) => {
     await ensureMarketplaceIndexes();
     const body = objectBody(req.body);
+    const customer = checkoutCustomer(body.customer);
     if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 50) {
       throw new HttpError(400, "Checkout requires between 1 and 50 cart items");
     }
@@ -236,7 +265,7 @@ ordersRouter.post(
     };
     await orders.insertOne(order);
     try {
-      const gatewayUrl = await initiateGateway(order, req.authUser?.name ?? "PixelMart buyer");
+      const gatewayUrl = await initiateGateway(order, customer);
       res.status(201).json({
         orderId: String(order._id),
         transactionId: order.transactionId,
