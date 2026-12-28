@@ -7,6 +7,8 @@ import { healthRouter } from "./modules/health/health.routes.js";
 import { profileRouter } from "./modules/profile/profile.routes.js";
 import { categoriesRouter } from "./modules/categories/categories.routes.js";
 import { productsRouter } from "./modules/products/products.routes.js";
+import { sellerApplicationsRouter } from "./modules/seller-applications/seller-applications.routes.js";
+import { reviewsRouter } from "./modules/reviews/reviews.routes.js";
 import { HttpError } from "./utils/http-error.js";
 
 const app = express();
@@ -27,6 +29,8 @@ app.use(express.json({ limit: "1mb" }));
 app.use("/api/health", healthRouter);
 app.use("/api/categories", categoriesRouter);
 app.use("/api/products", productsRouter);
+app.use("/api/seller-applications", sellerApplicationsRouter);
+app.use("/api/reviews", reviewsRouter);
 app.use("/api/profile", profileRouter);
 
 app.use((_req, _res, next) => {

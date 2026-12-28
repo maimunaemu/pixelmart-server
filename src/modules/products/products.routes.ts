@@ -270,7 +270,7 @@ productsRouter.get(
       { projection: { name: 1, image: 1, bio: 1 } },
     );
     const productReviews = await mongoDb.collection("reviews").aggregate([
-      { $match: { productId: String(product._id) } },
+      { $match: { productId: String(product._id), isRemoved: { $ne: true } } },
       { $sort: { createdAt: -1 } },
       { $limit: 100 },
       { $addFields: { reviewer: { $convert: { input: "$buyerId", to: "objectId", onError: null, onNull: null } } } },
