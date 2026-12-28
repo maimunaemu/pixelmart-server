@@ -67,7 +67,7 @@ const demoUsers: DemoUser[] = [
   {
     key: "seller-1",
     email: "demo-creator@pixelmart.local",
-    name: "Avery Quinn (Sample Seller)",
+    name: "Avery Quinn",
     role: "seller",
     image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80",
     bio: "Sample creator profile for testing marketplace and seller features.",
@@ -75,7 +75,7 @@ const demoUsers: DemoUser[] = [
   {
     key: "seller-2",
     email: "creator-two@pixelmart.local",
-    name: "Jordan Lee (Sample Seller)",
+    name: "Jordan Lee",
     role: "seller",
     image: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=256&q=80",
     bio: "Sample creator profile; all seeded products and sales are test data.",
@@ -83,7 +83,7 @@ const demoUsers: DemoUser[] = [
   {
     key: "seller-3",
     email: "creator-three@pixelmart.local",
-    name: "Riley Morgan (Sample Seller)",
+    name: "Riley Morgan",
     role: "seller",
     image: "https://images.unsplash.com/photo-1531123897727-8f129e1688ce?auto=format&fit=crop&w=256&q=80",
     bio: "Sample creator profile; all seeded products and sales are test data.",
@@ -130,18 +130,9 @@ const demoProducts: DemoProduct[] = [
   { key: "pending-ui-prototype", sellerKey: "seller-1", name: "Pending UI Prototype Notes", shortDescription: "Sample product awaiting moderation.", description: "Clearly labeled pending fixture used to exercise seller approval flows.", categorySlug: "ui-kits", thumbnail: "https://images.unsplash.com/photo-1559028012-481c04fa702d?auto=format&fit=crop&w=1200&q=85", price: 5, discountPrice: null, tags: ["pending", "ui"], status: "pending", fileContents: "PIXELMART SAMPLE PENDING DOWNLOAD\n" },
   { key: "pending-code-snippets", sellerKey: "seller-2", name: "Pending Code Snippets", shortDescription: "Sample source-code product awaiting moderation.", description: "Clearly labeled pending fixture used to exercise seller approval flows.", categorySlug: "source-code", thumbnail: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=85", price: 6, discountPrice: null, tags: ["pending", "code"], status: "pending", fileContents: "PIXELMART SAMPLE PENDING DOWNLOAD\n" },
   { key: "pending-slide-layouts", sellerKey: "seller-3", name: "Pending Slide Layouts", shortDescription: "Sample presentation product awaiting moderation.", description: "Clearly labeled pending fixture used to exercise seller approval flows.", categorySlug: "presentation-templates", thumbnail: "https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1200&q=85", price: 4, discountPrice: null, tags: ["pending", "slides"], status: "pending", fileContents: "PIXELMART SAMPLE PENDING DOWNLOAD\n" },
-  { key: "rejected-logo-variants", sellerKey: "seller-1", name: "Rejected Logo Variant Sample", shortDescription: "Sample rejected product with a moderation reason.", description: "Clearly labeled rejected fixture used to verify rejection-reason visibility.", categorySlug: "graphics-illustrations", thumbnail: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=1200&q=85", price: 4, discountPrice: null, tags: ["rejected", "logo"], status: "rejected", rejectionReason: "Sample moderation reason: provide original assets and a complete usage license.", fileContents: "PIXELMART SAMPLE REJECTED DOWNLOAD\n" },
-  { key: "rejected-web-theme", sellerKey: "seller-2", name: "Rejected Web Theme Sample", shortDescription: "Sample rejected product with a moderation reason.", description: "Clearly labeled rejected fixture used to verify rejection-reason visibility.", categorySlug: "website-templates", thumbnail: "https://images.unsplash.com/photo-1467232004584-a241de8bcf5d?auto=format&fit=crop&w=1200&q=85", price: 5, discountPrice: null, tags: ["rejected", "web"], status: "rejected", rejectionReason: "Sample moderation reason: required preview images are incomplete.", fileContents: "PIXELMART SAMPLE REJECTED DOWNLOAD\n" },
-  { key: "rejected-ebook-layout", sellerKey: "seller-3", name: "Rejected Ebook Layout Sample", shortDescription: "Sample rejected product with a moderation reason.", description: "Clearly labeled rejected fixture used to verify rejection-reason visibility.", categorySlug: "ebooks", thumbnail: "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1200&q=85", price: 3, discountPrice: null, tags: ["rejected", "ebook"], status: "rejected", rejectionReason: "Sample moderation reason: product description needs to accurately match the downloadable file.", fileContents: "PIXELMART SAMPLE REJECTED DOWNLOAD\n" },
-];
-
-const demoReviewComments = [
-  "Sample data only: this review record is included to test verified-purchase review displays.",
-  "Sample data only: this purchased-product entry demonstrates the review moderation workflow.",
-  "Sample data only: this fixture is linked to a seeded paid order for dashboard testing.",
-  "Sample data only: use this record to verify ratings are recalculated from purchased items.",
-  "Sample data only: this entry exercises the public review feed without representing a real customer.",
-  "Sample data only: this record is synthetic test content, not a customer testimonial.",
+  { key: "rejected-logo-variants", sellerKey: "seller-1", name: "Rejected Logo Variants", shortDescription: "Sample rejected product with a moderation reason.", description: "Clearly labeled rejected fixture used to verify rejection-reason visibility.", categorySlug: "graphics-illustrations", thumbnail: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=1200&q=85", price: 4, discountPrice: null, tags: ["rejected", "logo"], status: "rejected", rejectionReason: "Sample moderation reason: provide original assets and a complete usage license.", fileContents: "PIXELMART SAMPLE REJECTED DOWNLOAD\n" },
+  { key: "rejected-web-theme", sellerKey: "seller-2", name: "Rejected Web Theme", shortDescription: "Sample rejected product with a moderation reason.", description: "Clearly labeled rejected fixture used to verify rejection-reason visibility.", categorySlug: "website-templates", thumbnail: "https://images.unsplash.com/photo-1467232004584-a241de8bcf5d?auto=format&fit=crop&w=1200&q=85", price: 5, discountPrice: null, tags: ["rejected", "web"], status: "rejected", rejectionReason: "Sample moderation reason: required preview images are incomplete.", fileContents: "PIXELMART SAMPLE REJECTED DOWNLOAD\n" },
+  { key: "rejected-ebook-layout", sellerKey: "seller-3", name: "Rejected Ebook Layout", shortDescription: "Sample rejected product with a moderation reason.", description: "Clearly labeled rejected fixture used to verify rejection-reason visibility.", categorySlug: "ebooks", thumbnail: "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1200&q=85", price: 3, discountPrice: null, tags: ["rejected", "ebook"], status: "rejected", rejectionReason: "Sample moderation reason: product description needs to accurately match the downloadable file.", fileContents: "PIXELMART SAMPLE REJECTED DOWNLOAD\n" },
 ];
 
 async function ensureDemoUser(database: Awaited<ReturnType<typeof connectToDatabase>>, demoUser: DemoUser, now: Date) {
@@ -406,31 +397,8 @@ async function seed() {
     }
   }
 
-  for (const [index, orderKey] of orderKeys.slice(0, demoReviewComments.length).entries()) {
-    const order = await orderCollection.findOne({ demoSeedKey: orderKey, status: "paid" });
-    const item = order?.items?.[0];
-    if (!order || !item) throw new Error(`Sample review requires a seeded paid order: ${orderKey}`);
-    const createdAt = new Date((order.paidAt ?? order.createdAt).getTime() + 86400000);
-    await reviewCollection.updateOne(
-      { demoSeedKey: `sample-review-${orderKey}` },
-      {
-        $set: {
-          demoSeedKey: `sample-review-${orderKey}`,
-          isDemoData: true,
-          productId: item.productId,
-          buyerId: order.buyerId,
-          sellerId: item.sellerId,
-          rating: index % 2 === 0 ? 5 : 4,
-          comment: demoReviewComments[index],
-          isRemoved: false,
-          createdAt,
-          updatedAt: createdAt,
-        },
-        $setOnInsert: { _id: new ObjectId() },
-      },
-      { upsert: true },
-    );
-  }
+  const seededOrderKeys = orderKeys.slice(0, 6).map((key) => `sample-review-${key}`);
+  await reviewCollection.deleteMany({ demoSeedKey: { $in: seededOrderKeys } });
 
   const seededProductIds = approvedProducts
     .map((item) => productByKey.get(item.key)?._id)
@@ -468,7 +436,7 @@ async function seed() {
     {
       $set: {
         userId: String(pendingBuyer._id),
-        storeName: "Taylor's Sample Digital Studio",
+        storeName: "Taylor's Digital Studio",
         storeDescription: "A clearly labeled sample seller application for validating the admin approval workflow.",
         status: "pending",
         createdAt: new Date(now.getTime() - 2 * 86400000),
@@ -493,7 +461,7 @@ async function seed() {
       { $match: { demoSeedKey: { $in: orderKeys }, status: "paid", isDemoData: true } },
       { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$paidAt" } }, count: { $sum: 1 } } },
     ]).toArray(),
-    reviewCollection.find({ demoSeedKey: { $in: orderKeys.slice(0, demoReviewComments.length).map((key) => `sample-review-${key}`) } }).toArray(),
+    reviewCollection.find({ demoSeedKey: { $in: seededOrderKeys } }).toArray(),
     sellerApplications.findOne({ userId: String(pendingBuyer._id), status: "pending" }),
     productCollection.find({ demoSeedKey: { $in: demoProducts.map((product) => product.key) } })
       .project({ fileId: 1, fileSize: 1 })
@@ -509,7 +477,7 @@ async function seed() {
     productCounts.get("rejected") !== 3 ||
     monthOrderCount !== 12 ||
     monthlyOrderCount.length !== 6 ||
-    seededReviews.length !== demoReviewComments.length ||
+    seededReviews.length !== 0 ||
     !pendingApplication ||
     seededProductFiles.length !== demoProducts.length ||
     seededProductFiles.some((product) => !product.fileId || product.fileSize > 4 * 1024 * 1024)
@@ -520,16 +488,7 @@ async function seed() {
     _id: { $in: seededProductFiles.map((product) => product.fileId) },
   });
   if (foundFiles !== demoProducts.length) throw new Error("One or more sample downloads are missing from private GridFS storage");
-  for (const review of seededReviews) {
-    const paidPurchase = await orderCollection.findOne({
-      buyerId: review.buyerId,
-      status: "paid",
-      "items.productId": review.productId,
-    }, { projection: { _id: 1 } });
-    if (!paidPurchase) throw new Error("A sample review is not linked to a paid product purchase");
-  }
-
-  console.log("Seed verified: 3 sample sellers, 3 sample buyers, 12 approved products, 3 pending products, 3 rejected products, 12 sample paid orders across 6 months, 6 clearly labeled purchase-linked sample reviews, and 1 pending seller application.");
+  console.log("Seed verified: 3 demo sellers, 3 demo buyers, 12 approved products, 3 pending products, 3 rejected products, 12 demo paid orders across 6 months, no fabricated reviews, and 1 pending seller application.");
 }
 
 try {
