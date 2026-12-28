@@ -96,7 +96,7 @@ export const sellerApplications = mongoDb.collection<Document & {
 
 export async function recalculateProductRating(productId: string): Promise<void> {
   const [rating] = await reviews.aggregate([
-    { $match: { productId, isRemoved: { $ne: true } } },
+    { $match: { productId, isRemoved: { $ne: true }, isDemoData: { $ne: true } } },
     { $group: { _id: null, average: { $avg: "$rating" }, count: { $sum: 1 } } },
   ]).toArray();
   await products.updateOne(

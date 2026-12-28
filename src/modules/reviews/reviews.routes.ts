@@ -12,7 +12,7 @@ reviewsRouter.get(
   asyncHandler(async (req, res) => {
     const page = positiveInteger(req.query.page, 1, 100000);
     const limit = positiveInteger(req.query.limit, 10, 100);
-    const filter: Record<string, unknown> = { isRemoved: { $ne: true } };
+    const filter: Record<string, unknown> = { isRemoved: { $ne: true }, isDemoData: { $ne: true } };
     if (req.query.rating !== undefined) {
       const rating = Number(req.query.rating);
       if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
@@ -80,7 +80,7 @@ reviewsRouter.get(
     }
     const page = positiveInteger(req.query.page, 1, 100000);
     const limit = positiveInteger(req.query.limit, 10, 100);
-    const filter = { productId, isRemoved: { $ne: true } };
+    const filter = { productId, isRemoved: { $ne: true }, isDemoData: { $ne: true } };
     const [items, total] = await Promise.all([
       reviews.aggregate([
         { $match: filter },
