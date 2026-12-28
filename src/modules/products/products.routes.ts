@@ -47,6 +47,18 @@ function asString(value: unknown, label: string, maxLength: number): string {
   return value.trim();
 }
 
+function asImageUrl(value: unknown, label: string): string {
+  const imageUrl = asString(value, label, 2048);
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(imageUrl);
+  } catch {
+    throw new HttpError(400, `${label} must be a secure image URL`);
+  }
+  if (parsedUrl.protocol !== "https:") throw new HttpError(400, `${label} must be a secure image URL`);
+  return imageUrl;
+}
+
 function asPrice(value: unknown, label: string): number {
   const amount = Number(value);
   if (!Number.isFinite(amount) || amount < 0 || amount > 1000000) {
@@ -99,11 +111,11 @@ async function productInput(body: unknown) {
   if (!allowedFileTypes[fileType]) throw new HttpError(400, "Unsupported digital file type");
   const rawTags = input.tags ?? [];
   const rawPreviews = input.previewImages ?? [];
-  if (!Array.isArray(rawTags) || rawTags.length > 20 || rawTags.some((tag) => typeof tag !== "string")) {
-    throw new HttpError(400, "tags must be an array of up to 20 strings");
+  if (!Array.isArray(rawTags) || rawTags.length < 1 || rawTags.length > 20 || rawTags.some((tag) => typeof tag !== "string" || !tag.trim())) {
+    throw new HttpError(400, "tags must contain 1-20 non-empty strings");
   }
-  if (!Array.isArray(rawPreviews) || rawPreviews.length > 10 || rawPreviews.some((url) => typeof url !== "string")) {
-    throw new HttpError(400, "previewImages must be an array of up to 10 URLs");
+  if (!Array.isArray(rawPreviews) || rawPreviews.length < 1 || rawPreviews.length > 10 || rawPreviews.some((url) => typeof url !== "string")) {
+    throw new HttpError(400, "previewImages must contain 1-10 secure image URLs");
   }
   const price = asPrice(input.price, "price");
   const discountPrice = input.discountPrice == null || input.discountPrice === ""
@@ -118,8 +130,8 @@ async function productInput(body: unknown) {
     description: asString(input.description, "description", 10000),
     categoryId,
     categoryName: String(category.name),
-    thumbnail: asString(input.thumbnail, "thumbnail", 2048),
-    previewImages: rawPreviews.map((url) => asString(url, "preview image", 2048)),
+    thumbnail: asImageUrl(input.thumbnail, "thumbnail"),
+    previewImages: rawPreviews.map((url) => asImageUrl(url, "preview image")),
     price,
     discountPrice,
     tags: rawTags.map((tag) => (tag as string).trim().slice(0, 40)).filter(Boolean),
