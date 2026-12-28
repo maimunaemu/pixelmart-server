@@ -20,18 +20,24 @@ const app = express();
 const authHandler = toNodeHandler(auth);
 
 app.disable("x-powered-by");
-app.use(
-  cors({
-    origin: process.env.CLIENT_URL ?? "http://localhost:3000",
-    credentials: true,
-  }),
-);
+const clientCors = cors({
+  origin: process.env.CLIENT_URL ?? "http://localhost:3000",
+  credentials: true,
+});
+app.use((req, res, next) => {
+  if (req.path === "/api/payments" || req.path.startsWith("/api/payments/")) {
+    next();
+    return;
+  }
+  clientCors(req, res, next);
+});
 
 app.all("/api/auth", authHandler);
 app.all("/api/auth/*", authHandler);
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false, limit: "32kb" }));
+app.use("/api/payments", paymentsRouter);
 app.use("/api/health", healthRouter);
 app.use("/api/categories", categoriesRouter);
 app.use("/api/products", productsRouter);
@@ -39,7 +45,6 @@ app.use("/api/seller-applications", sellerApplicationsRouter);
 app.use("/api/reviews", reviewsRouter);
 app.use("/api/sellers", sellersRouter);
 app.use("/api/orders", ordersRouter);
-app.use("/api/payments", paymentsRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/recommendations", recommendationsRouter);

@@ -315,13 +315,31 @@ const paymentsRouter = Router();
 paymentsRouter.post(
   "/success",
   asyncHandler(async (req, res) => {
+    const { clientUrl } = configuredUrls();
     const transactionId = callbackValue(req, "tran_id");
     const valId = callbackValue(req, "val_id");
-    if (!transactionId || !valId) throw new HttpError(400, "Payment callback is missing validation identifiers");
-    const success = await finalizePayment(transactionId, valId);
-    const { clientUrl } = configuredUrls();
-    const order = await orders.findOne({ transactionId }, { projection: { _id: 1 } });
-    res.redirect(303, `${clientUrl}/payment/${success ? "success" : "failed"}${order ? `?orderId=${order._id}` : ""}`);
+    if (!transactionId || !valId) {
+      res.redirect(303, `${clientUrl}/payment/failed`);
+      return;
+    }
+
+    let success = false;
+    try {
+      success = await finalizePayment(transactionId, valId);
+    } catch (error) {
+      console.error("[SSLCommerz] success callback could not be validated", error);
+    }
+
+    let orderId: string | undefined;
+    try {
+      const order = await orders.findOne({ transactionId }, { projection: { _id: 1 } });
+      if (order) orderId = String(order._id);
+    } catch (error) {
+      console.error("[SSLCommerz] success callback could not load its order", error);
+    }
+
+    const destination = `${clientUrl}/payment/${success ? "success" : "failed"}${orderId ? `?orderId=${encodeURIComponent(orderId)}` : ""}`;
+    res.redirect(303, destination);
   }),
 );
 
