@@ -3,24 +3,9 @@ import { ObjectId } from "mongodb";
 import { verifyBuyer, verifyToken } from "../../middlewares/auth.js";
 import { asyncHandler } from "../../utils/async-handler.js";
 import { HttpError } from "../../utils/http-error.js";
-import { currentUserId, ensureMarketplaceIndexes, orders, parseObjectId, positiveInteger, products, reviews } from "../marketplace.js";
+import { currentUserId, ensureMarketplaceIndexes, orders, parseObjectId, positiveInteger, products, recalculateProductRating, reviews } from "../marketplace.js";
 
 export const reviewsRouter = Router();
-
-async function updateProductRating(productId: string) {
-  const [aggregate] = await reviews.aggregate([
-    { $match: { productId, isRemoved: { $ne: true } } },
-    { $group: { _id: null, average: { $avg: "$rating" }, count: { $sum: 1 } } },
-  ]).toArray();
-  await products.updateOne(
-    { _id: parseObjectId(productId) },
-    { $set: {
-      ratingAverage: aggregate ? Math.round(Number(aggregate.average) * 100) / 100 : 0,
-      ratingCount: aggregate ? Number(aggregate.count) : 0,
-      updatedAt: new Date(),
-    } },
-  );
-}
 
 function reviewInput(body: unknown) {
   if (typeof body !== "object" || body === null || Array.isArray(body)) throw new HttpError(400, "A review is required");
@@ -79,7 +64,7 @@ reviewsRouter.post(
       }
       throw error;
     }
-    await updateProductRating(productId);
+    await recalculateProductRating(productId);
     res.status(201).json({ message: "Review submitted" });
   }),
 );
@@ -94,7 +79,7 @@ reviewsRouter.patch(
     if (!review) throw new HttpError(404, "Review not found");
     const { rating, comment } = reviewInput(req.body);
     await reviews.updateOne({ _id: reviewId }, { $set: { rating, comment, updatedAt: new Date() } });
-    await updateProductRating(review.productId);
+    await recalculateProductRating(review.productId);
     res.json({ message: "Review updated" });
   }),
 );
@@ -110,7 +95,7 @@ reviewsRouter.delete(
       isRemoved: { $ne: true },
     });
     if (!review) throw new HttpError(404, "Review not found");
-    await updateProductRating(review.productId);
+    await recalculateProductRating(review.productId);
     res.json({ message: "Review deleted" });
   }),
 );

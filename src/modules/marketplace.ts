@@ -93,6 +93,21 @@ export const sellerApplications = mongoDb.collection<Document & {
   createdAt: Date;
 }>("sellerApplications");
 
+export async function recalculateProductRating(productId: string): Promise<void> {
+  const [rating] = await reviews.aggregate([
+    { $match: { productId, isRemoved: { $ne: true } } },
+    { $group: { _id: null, average: { $avg: "$rating" }, count: { $sum: 1 } } },
+  ]).toArray();
+  await products.updateOne(
+    { _id: parseObjectId(productId) },
+    { $set: {
+      ratingAverage: rating ? Math.round(Number(rating.average) * 100) / 100 : 0,
+      ratingCount: rating ? Number(rating.count) : 0,
+      updatedAt: new Date(),
+    } },
+  );
+}
+
 const createIndexes = [
   () => users.createIndex({ role: 1, status: 1 }, { name: "role_status" }),
   () => categories.createIndex({ slug: 1 }, { unique: true, name: "category_slug" }),
