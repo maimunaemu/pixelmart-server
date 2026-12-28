@@ -221,25 +221,6 @@ async function seed() {
         origin: process.env.CLIENT_URL ?? "http://localhost:3000",
       }),
     });
-  } else {
-    const userId = String(existingAdmin._id);
-    const authContext = await auth.$context;
-    const passwordHash = await authContext.password.hash(adminPassword);
-    const credentialAccount =
-      await authContext.internalAdapter.findCredentialAccount(userId);
-
-    await authContext.internalAdapter.deleteUserSessions(userId);
-
-    if (credentialAccount) {
-      await authContext.internalAdapter.updatePassword(userId, passwordHash);
-    } else {
-      await authContext.internalAdapter.createAccount({
-        userId,
-        providerId: "credential",
-        accountId: userId,
-        password: passwordHash,
-      });
-    }
   }
 
   const adminResult = await users.updateOne(
