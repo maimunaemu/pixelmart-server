@@ -327,59 +327,6 @@ async function seed() {
   }
 
   const approvedProducts = demoProducts.filter((product) => product.status === "approved");
-  const buyerKeys = ["buyer-1", "buyer-2", "buyer-3"];
-  const orderKeys: string[] = [];
-  let orderIndex = 0;
-  for (let monthOffset = 5; monthOffset >= 0; monthOffset -= 1) {
-    for (let orderInMonth = 0; orderInMonth < 2; orderInMonth += 1) {
-      const orderKey = `sample-paid-${monthOffset}-${orderInMonth}`;
-      const itemDefinition = approvedProducts[orderIndex];
-      const product = itemDefinition && productByKey.get(itemDefinition.key);
-      const buyer = demoUserByKey.get(buyerKeys[orderIndex % buyerKeys.length]);
-      if (!itemDefinition || !product || !buyer) throw new Error("Sample order references a missing buyer or product");
-      const quantity = orderIndex % 3 === 0 ? 2 : 1;
-      const unitPrice = Number(product.discountPrice ?? product.price);
-      const amount = Math.round(unitPrice * quantity * 100) / 100;
-      const paidAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthOffset, orderInMonth === 0 ? 6 : 20, 12));
-      const transactionId = `DEMO-${orderKey.toUpperCase()}`;
-      await orderCollection.updateOne(
-        { demoSeedKey: orderKey },
-        {
-          $set: {
-            demoSeedKey: orderKey,
-            isDemoData: true,
-            buyerId: String(buyer._id),
-            buyerEmail: buyer.email,
-            items: [{
-              productId: String(product._id),
-              sellerId: String(product.sellerId),
-              name: String(product.name),
-              price: unitPrice,
-              quantity,
-            }],
-            subtotal: amount,
-            amount,
-            status: "paid",
-            transactionId,
-            gateway: "demo",
-            createdAt: new Date(paidAt.getTime() - 60000),
-            paidAt,
-            paymentValidation: {
-              valId: `SAMPLE-${orderKey}`,
-              validatedAt: paidAt,
-              gatewayStatus: "DEMO_SEED",
-            },
-          },
-        },
-        { upsert: true },
-      );
-      orderKeys.push(orderKey);
-      orderIndex += 1;
-    }
-  }
-
-  const seededOrderKeys = orderKeys.slice(0, 6).map((key) => `sample-review-${key}`);
-  await reviewCollection.deleteMany({ demoSeedKey: { $in: seededOrderKeys } });
 
   const seededProductIds = approvedProducts
     .map((item) => productByKey.get(item.key)?._id)
@@ -392,7 +339,11 @@ async function seed() {
       { $group: { _id: "$items.productId", totalSales: { $sum: "$items.quantity" } } },
     ]).toArray(),
     reviewCollection.aggregate([
-      { $match: { productId: { $in: seededProductIds.map(String) }, isRemoved: { $ne: true } } },
+      { $match: {
+        productId: { $in: seededProductIds.map(String) },
+        isRemoved: { $ne: true },
+        isDemoData: { $ne: true },
+      } },
       { $group: { _id: "$productId", average: { $avg: "$rating" }, count: { $sum: 1 } } },
     ]).toArray(),
   ]);
@@ -431,34 +382,25 @@ async function seed() {
 
   const sellerKeys = demoUsers.filter((person) => person.role === "seller").map((person) => person.key);
   const buyerKeysForVerification = demoUsers.filter((person) => person.role === "buyer").map((person) => person.key);
-  const [sellerCount, buyerCount, productStatuses, monthlyOrderCount, seededReviews, pendingApplication, seededProductFiles] = await Promise.all([
+  const [sellerCount, buyerCount, productStatuses, pendingApplication, seededProductFiles] = await Promise.all([
     users.countDocuments({ demoSeedKey: { $in: sellerKeys }, role: "seller", status: "active" }),
     users.countDocuments({ demoSeedKey: { $in: buyerKeysForVerification }, role: "buyer", status: "active" }),
     productCollection.aggregate([
       { $match: { demoSeedKey: { $in: demoProducts.map((product) => product.key) } } },
       { $group: { _id: "$status", count: { $sum: 1 } } },
     ]).toArray(),
-    orderCollection.aggregate([
-      { $match: { demoSeedKey: { $in: orderKeys }, status: "paid", isDemoData: true } },
-      { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$paidAt" } }, count: { $sum: 1 } } },
-    ]).toArray(),
-    reviewCollection.find({ demoSeedKey: { $in: seededOrderKeys } }).toArray(),
     sellerApplications.findOne({ userId: String(pendingBuyer._id), status: "pending" }),
     productCollection.find({ demoSeedKey: { $in: demoProducts.map((product) => product.key) } })
       .project({ fileId: 1, fileSize: 1 })
       .toArray(),
   ]);
   const productCounts = new Map(productStatuses.map((entry) => [String(entry._id), Number(entry.count)]));
-  const monthOrderCount = monthlyOrderCount.reduce((sum, month) => sum + Number(month.count), 0);
   if (
     sellerCount !== 3 ||
     buyerCount !== 3 ||
     productCounts.get("approved") !== 12 ||
     productCounts.get("pending") !== 3 ||
     productCounts.get("rejected") !== 3 ||
-    monthOrderCount !== 12 ||
-    monthlyOrderCount.length !== 6 ||
-    seededReviews.length !== 0 ||
     !pendingApplication ||
     seededProductFiles.length !== demoProducts.length ||
     seededProductFiles.some((product) => !product.fileId || product.fileSize > 4 * 1024 * 1024)
@@ -469,7 +411,7 @@ async function seed() {
     _id: { $in: seededProductFiles.map((product) => product.fileId) },
   });
   if (foundFiles !== demoProducts.length) throw new Error("One or more sample downloads are missing from private GridFS storage");
-  console.log("Seed verified: 3 demo sellers, 3 demo buyers, 12 approved products, 3 pending products, 3 rejected products, 12 demo paid orders across 6 months, no fabricated reviews, and 1 pending seller application.");
+  console.log("Seed verified: 3 demo sellers, 3 demo buyers, 12 approved products, 3 pending products, 3 rejected products, and 1 pending seller application.");
 }
 
 try {
