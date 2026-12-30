@@ -237,6 +237,18 @@ adminRouter.post(
   }),
 );
 
+adminRouter.post(
+  "/products/:id/unarchive",
+  asyncHandler(async (req, res) => {
+    const result = await products.updateOne(
+      { _id: parseObjectId(req.params.id, "product id"), status: "archived" },
+      { $set: { status: "pending", updatedAt: new Date() } },
+    );
+    if (!result.matchedCount) throw new HttpError(404, "Archived product not found");
+    res.json({ message: "Product returned to pending approval" });
+  }),
+);
+
 adminRouter.delete(
   "/products/:id",
   asyncHandler(async (req, res) => {

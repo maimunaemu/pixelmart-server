@@ -474,6 +474,20 @@ productsRouter.post(
   }),
 );
 
+productsRouter.post(
+  "/:id/unarchive",
+  verifyToken,
+  verifySeller,
+  asyncHandler(async (req, res) => {
+    const result = await products.updateOne(
+      { _id: parseObjectId(req.params.id), sellerId: currentUserId(req), status: "archived" },
+      { $set: { status: "pending", updatedAt: new Date() } },
+    );
+    if (!result.matchedCount) throw new HttpError(404, "Archived product not found");
+    res.json({ message: "Product returned to pending approval" });
+  }),
+);
+
 productsRouter.put(
   "/:id/file",
   verifyToken,
